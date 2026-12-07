@@ -1,6 +1,6 @@
 # Hệ thống vé sự kiện NFT chống phe vé
 
-Đồ án thạc sĩ: phát hành và chuyển nhượng vé sự kiện dưới dạng NFT (ERC-721), dùng smart contract để hạn chế đầu cơ vé.
+Phát hành và chuyển nhượng vé sự kiện dưới dạng NFT (ERC-721), dùng smart contract để hạn chế đầu cơ vé.
 
 ## Cơ chế chống phe vé
 
