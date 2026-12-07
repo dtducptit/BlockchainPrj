@@ -1,0 +1,87 @@
+import { formatEther } from "ethers";
+
+/** Thông báo tiếng Việt cho các custom error của hợp đồng. */
+const MESSAGES = {
+  // EventTicket
+  InvalidEventParams: "Tham số sự kiện không hợp lệ (thời gian phải ở tương lai, giá trần 100–200%, royalty ≤ 20%).",
+  EventNotFound: "Sự kiện không tồn tại.",
+  NotEventOrganizer: "Bạn không phải ban tổ chức của sự kiện này.",
+  EventNotActive: "Sự kiện đang tạm dừng bán vé.",
+  SalesClosed: "Đã hết thời gian bán vé.",
+  InvalidQuantity: "Số lượng vé không hợp lệ.",
+  SoldOut: "Sự kiện đã hết vé.",
+  WrongPayment: (a) => `Số tiền không đúng, cần ${formatEther(a[0])}.`,
+  ExceedsWalletLimit: "Vượt quá số vé tối đa mỗi ví được giữ cho sự kiện này (C1).",
+  TransferOnlyViaMarketplace: "Vé chỉ được chuyển nhượng qua chợ bán lại chính thức (C2).",
+  TransferLocked: "Vé đang trong thời gian khóa chuyển nhượng trước sự kiện (C5).",
+  TicketAlreadyUsed: "Vé đã được sử dụng (C8).",
+  NotChecker: "Ví này không có quyền soát vé cho sự kiện.",
+  QRExpired: "Mã QR đã hết hạn, khách cần tạo mã mới (C7).",
+  InvalidSignature: "Chữ ký trong QR không phải của chủ vé hiện tại (C7).",
+  NothingToWithdraw: "Không có khoản nào để rút.",
+  WithdrawFailed: "Rút tiền thất bại.",
+  ZeroAddress: "Địa chỉ không hợp lệ.",
+  // Marketplace
+  NotTicketOwner: "Bạn không sở hữu vé này.",
+  InvalidPrice: "Giá phải lớn hơn 0.",
+  PriceAboveCap: (a) => `Giá vượt giá trần ${formatEther(a[1])} (C3).`,
+  NotTransferable: "Vé không thể bán lại: đã dùng hoặc đang trong thời gian khóa.",
+  NotListed: "Vé này không còn được rao bán.",
+  NotSeller: "Bạn không phải người niêm yết vé này.",
+  CannotBuyOwnTicket: "Không thể tự mua vé của chính mình.",
+  StaleListing: "Tin rao đã cũ, người bán không còn giữ vé.",
+  // OpenZeppelin
+  AccessControlUnauthorizedAccount: "Ví không có quyền thực hiện thao tác này.",
+  ERC721NonexistentToken: "Vé không tồn tại (C6).",
+  ReentrancyGuardReentrantCall: "Phát hiện gọi lại (reentrancy), giao dịch bị chặn.",
+};
+
+function findRevertData(e, depth = 0) {
+  if (!e || depth > 6) return null;
+  if (typeof e === "string") return /^0x[0-9a-f]{8}/i.test(e) ? e : null;
+  if (typeof e.data === "string" && /^0x[0-9a-f]{8}/i.test(e.data)) return e.data;
+  return (
+    findRevertData(e.data, depth + 1) ||
+    findRevertData(e.error, depth + 1) ||
+    findRevertData(e.info?.error, depth + 1) ||
+    findRevertData(e.cause, depth + 1)
+  );
+}
+
+export function decodeError(err, interfaces = []) {
+  if (!err) return "Lỗi không xác định.";
+  if (err.code === "ACTION_REJECTED" || err.info?.error?.code === 4001 || err.code === 4001) {
+    return "Bạn đã từ chối trong ví.";
+  }
+
+  let name = err.revert?.name;
+  let args = err.revert?.args;
+  if (!name) {
+    const data = findRevertData(err);
+    if (data) {
+      for (const iface of interfaces) {
+        try {
+          const parsed = iface.parseError(data);
+          if (parsed) {
+            name = parsed.name;
+            args = parsed.args;
+            break;
+          }
+        } catch {
+          /* thử interface tiếp theo */
+        }
+      }
+    }
+  }
+
+  if (name) {
+    const m = MESSAGES[name];
+    if (typeof m === "function") return m(args || []);
+    return m || `Hợp đồng từ chối: ${name}`;
+  }
+  if (err.code === "INSUFFICIENT_FUNDS") return "Ví không đủ số dư.";
+  if (err.code === "NETWORK_ERROR" || /ECONNREFUSED|failed to fetch/i.test(err.message || "")) {
+    return "Không kết nối được blockchain. Node local đã chạy chưa?";
+  }
+  return err.shortMessage || err.reason || err.message || String(err);
+}
