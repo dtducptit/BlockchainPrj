@@ -66,7 +66,11 @@ export function Web3Provider({ children }) {
   const setupWallet = useCallback(
     async (request) => {
       if (!window.ethereum) {
-        if (request) pushToast("error", "Không tìm thấy ví. Hãy cài tiện ích MetaMask cho trình duyệt.");
+        if (request)
+          pushToast(
+            "error",
+            "Trình duyệt này không có MetaMask. Hãy mở trang bằng Chrome/Edge/Firefox đã cài tiện ích MetaMask (metamask.io), rồi tải lại trang."
+          );
         return;
       }
       const bp = new BrowserProvider(window.ethereum);

@@ -50,9 +50,16 @@ function findRevertData(e, depth = 0) {
 
 export function decodeError(err, interfaces = []) {
   if (!err) return "Lỗi không xác định.";
-  if (err.code === "ACTION_REJECTED" || err.info?.error?.code === 4001 || err.code === 4001) {
+  const rpcCode = [err.code, err.error?.code, err.info?.error?.code, err.data?.originalError?.code].find(
+    (c) => typeof c === "number"
+  );
+  if (err.code === "ACTION_REJECTED" || rpcCode === 4001) {
     return "Bạn đã từ chối trong ví.";
   }
+  if (rpcCode === -32002) {
+    return "MetaMask đang có một yêu cầu chờ xác nhận. Bấm vào biểu tượng MetaMask trên thanh tiện ích để mở khóa và xác nhận.";
+  }
+  if (rpcCode === 4100) return "Ví đang khóa hoặc chưa cho phép trang này. Mở MetaMask, đăng nhập rồi thử lại.";
 
   let name = err.revert?.name;
   let args = err.revert?.args;

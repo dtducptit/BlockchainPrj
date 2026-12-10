@@ -12,6 +12,7 @@ const LINKS = [
 
 export default function Header() {
   const { account, connected, chainId, deployment, connect, hasWallet } = useWeb3();
+  // hasWallet chỉ dùng cho tooltip; nút luôn bấm được để hiện lý do khi không kết nối được.
   const chainName = CHAINS[chainId]?.name || `Chain ${chainId}`;
 
   return (
@@ -40,7 +41,7 @@ export default function Header() {
               {short(account)}
             </span>
           ) : (
-            <button className="btn btn-sm" onClick={connect} disabled={!hasWallet}>
+            <button className="btn btn-sm" onClick={connect} title={hasWallet ? "" : "Chưa phát hiện MetaMask"}>
               Kết nối ví
             </button>
           )}
