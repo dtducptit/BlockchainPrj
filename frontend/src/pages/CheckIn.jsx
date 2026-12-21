@@ -60,6 +60,7 @@ export default function CheckIn() {
         ev = await contracts.ticket.getEventInfo(t.eventId);
         const isChecker = await contracts.ticket.isChecker(t.eventId, account);
         add(isChecker, "Ví của bạn được quyền soát sự kiện này", isChecker ? ev.name : `Chưa được cấp quyền cho “${ev.name}”`);
+        add(!ev.cancelled, "Sự kiện không bị hủy", ev.cancelled ? "Sự kiện đã hủy, vé chỉ còn giá trị hoàn tiền" : "Đang diễn ra theo lịch");
         add(!used, "Vé chưa được sử dụng (C8)", used ? "Vé đã vào cổng trước đó" : "Chưa dùng");
       }
 

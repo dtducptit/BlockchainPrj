@@ -42,6 +42,7 @@ function normalizeEvent(id, e) {
     resaleCapBps: Number(e.resaleCapBps),
     royaltyBps: Number(e.royaltyBps),
     active: e.active,
+    cancelled: e.cancelled,
   };
 }
 
@@ -52,13 +53,15 @@ export async function loadEvents(ticket) {
   return raw.map((e, i) => normalizeEvent(ids[i], e));
 }
 
-/** Toàn bộ vé đã phát hành kèm chủ sở hữu và tin rao (phù hợp quy mô demo). */
+/** Toàn bộ vé đang tồn tại kèm chủ sở hữu và tin rao (phù hợp quy mô demo). Vé đã hoàn tiền bị đốt nên bỏ qua. */
 export async function loadTickets(ticket, market) {
   const total = Number(await ticket.totalMinted());
   const ids = Array.from({ length: total }, (_, i) => i + 1);
-  return Promise.all(
+  const all = await Promise.all(
     ids.map(async (id) => {
-      const [owner, t, l] = await Promise.all([ticket.ownerOf(id), ticket.tickets(id), market.listings(id)]);
+      const owner = await ticket.ownerOf(id).catch(() => null);
+      if (!owner) return null;
+      const [t, l] = await Promise.all([ticket.tickets(id), market.listings(id)]);
       return {
         id,
         owner,
@@ -68,6 +71,7 @@ export async function loadTickets(ticket, market) {
       };
     })
   );
+  return all.filter(Boolean);
 }
 
 // ---------------- Luật nghiệp vụ phía client ----------------

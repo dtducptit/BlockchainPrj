@@ -12,6 +12,7 @@
     "frontend": "npm --prefix frontend run dev",
     "deploy:local":"hardhat run scripts/deploy.js --network localhost",
     "seed:local": "hardhat run scripts/seed.js --network localhost",
+    "demo:local": "hardhat run scripts/demo-scenarios.js --network localhost",
     "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
     "deploy:amoy": "hardhat run scripts/deploy.js --network amoy"
   },

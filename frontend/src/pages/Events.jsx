@@ -69,16 +69,18 @@ function EventTicket({ ev, held, account }) {
   const started = now >= ev.startTime;
 
   let blocker = null;
-  if (started) blocker = "Sự kiện đã diễn ra";
+  if (ev.cancelled) blocker = "Sự kiện đã bị hủy. Người giữ vé nhận hoàn tiền ở trang “Vé của tôi”.";
+  else if (started) blocker = "Sự kiện đã diễn ra";
   else if (!ev.active) blocker = "Tạm dừng bán";
   else if (remaining === 0) blocker = "Hết vé";
   else if (account && canHold === 0) blocker = `Bạn đã giữ đủ ${ev.maxPerWallet} vé`;
 
   const badges = [];
-  if (!ev.active) badges.push(["warn", "Tạm dừng bán"]);
+  if (ev.cancelled) badges.push(["bad", "Đã hủy"]);
+  else if (!ev.active) badges.push(["warn", "Tạm dừng bán"]);
   if (remaining === 0) badges.push(["bad", "Hết vé"]);
-  if (isLocked(ev, now) && !started) badges.push(["warn", "Đang khóa chuyển nhượng"]);
-  if (held > 0) badges.push(["ok", `Bạn đang giữ ${held} vé`]);
+  if (isLocked(ev, now) && !started && !ev.cancelled) badges.push(["warn", "Đang khóa chuyển nhượng"]);
+  if (held > 0) badges.push([ev.cancelled ? "warn" : "ok", `Bạn đang giữ ${held} vé`]);
 
   const q = Math.min(Math.max(1, qty), Math.max(1, maxQty));
   const buy = () =>
@@ -89,7 +91,7 @@ function EventTicket({ ev, held, account }) {
       kicker={`Sự kiện #${ev.id} · ${fmtDate(ev.startTime)}`}
       title={ev.name}
       badges={badges}
-      muted={started || !ev.active || remaining === 0}
+      muted={ev.cancelled || started || !ev.active || remaining === 0}
       facts={[
         ["Tối đa mỗi ví", `${ev.maxPerWallet} vé`],
         ["Giá bán lại tối đa", pct(ev.resaleCapBps)],
