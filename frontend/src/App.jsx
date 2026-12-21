@@ -23,7 +23,7 @@ export default function App() {
           </Routes>
         </main>
         <footer className="footer band">
-          Đồ án thạc sĩ · Hệ thống vé sự kiện NFT chống phe vé · ERC-721 + ERC-2981 trên EVM
+          Blockchain và ứng dụng · Hệ thống vé sự kiện NFT chống phe vé · ERC-721 + ERC-2981 trên EVM
         </footer>
         <Toasts />
       </HashRouter>
