@@ -21,8 +21,13 @@ const MESSAGES = {
   NothingToWithdraw: "Không có khoản nào để rút.",
   WithdrawFailed: "Rút tiền thất bại.",
   ZeroAddress: "Địa chỉ không hợp lệ.",
+  EventIsCancelled: "Sự kiện đã bị hủy: không còn mua, bán lại hay soát vé được. Chủ vé có thể nhận hoàn tiền.",
+  EventNotCancelled: "Sự kiện chưa bị hủy nên chưa thể hoàn tiền.",
+  EventAlreadyStarted: "Sự kiện đã bắt đầu, không thể hủy nữa.",
+  EventNotStarted: "Doanh thu đang được ký quỹ, chỉ nhận được sau khi sự kiện bắt đầu.",
+  RefundFailed: "Chuyển tiền hoàn thất bại.",
+  NotTicketOwner: "Bạn không sở hữu vé này (hoặc vé đã được hoàn tiền).",
   // Marketplace
-  NotTicketOwner: "Bạn không sở hữu vé này.",
   InvalidPrice: "Giá phải lớn hơn 0.",
   PriceAboveCap: (a) => `Giá vượt giá trần ${formatEther(a[1])} (C3).`,
   NotTransferable: "Vé không thể bán lại: đã dùng hoặc đang trong thời gian khóa.",
@@ -87,6 +92,12 @@ export function decodeError(err, interfaces = []) {
     return m || `Hợp đồng từ chối: ${name}`;
   }
   if (err.code === "INSUFFICIENT_FUNDS") return "Ví không đủ số dư.";
+  const raw = [err.message, err.shortMessage, err.error?.message, err.info?.error?.message, err.data?.message]
+    .filter(Boolean)
+    .join(" ");
+  if (/nonce too (high|low)|invalid nonce|nonce has already been used/i.test(raw)) {
+    return "Nonce của MetaMask lệch với blockchain (thường do vừa khởi động lại node Hardhat). Vào MetaMask → Cài đặt → Nâng cao → \"Xóa dữ liệu thẻ hoạt động\", rồi thử lại.";
+  }
   if (err.code === "NETWORK_ERROR" || /ECONNREFUSED|failed to fetch/i.test(err.message || "")) {
     return "Không kết nối được blockchain. Node local đã chạy chưa?";
   }

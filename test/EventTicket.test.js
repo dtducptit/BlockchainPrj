@@ -79,7 +79,9 @@ describe("EventTicket - chức năng cơ bản", function () {
       expect(await ticket.balanceOf(alice.address)).to.equal(2);
       expect(await ticket.heldCount(eventId, alice.address)).to.equal(2);
       expect((await ticket.getEventInfo(eventId)).sold).to.equal(2);
-      expect(await ticket.pendingWithdrawals(organizer.address)).to.equal(PRICE * 2n);
+      // Doanh thu vào ký quỹ của sự kiện, chưa giao ngay cho ban tổ chức
+      expect(await ticket.eventEscrow(eventId)).to.equal(PRICE * 2n);
+      expect(await ticket.pendingWithdrawals(organizer.address)).to.equal(0);
       expect(await ticket.tokenURI(1)).to.equal("ipfs://QmDemoMetadata");
     });
 
@@ -141,8 +143,13 @@ describe("EventTicket - chức năng cơ bản", function () {
   });
 
   describe("Rút tiền", function () {
-    it("ban tổ chức rút doanh thu", async function () {
-      const { ticket, organizer } = await loadFixture(withTicketsFixture);
+    it("ban tổ chức rút doanh thu sau khi sự kiện bắt đầu", async function () {
+      const { ticket, organizer, params, eventId } = await loadFixture(withTicketsFixture);
+      await time.increaseTo(params.startTime);
+      await expect(ticket.connect(organizer).releaseRevenue(eventId))
+        .to.emit(ticket, "RevenueReleased")
+        .withArgs(eventId, organizer.address, PRICE * 2n);
+      expect(await ticket.eventEscrow(eventId)).to.equal(0);
       await expect(ticket.connect(organizer).withdraw()).to.changeEtherBalances(
         [organizer, ticket],
         [PRICE * 2n, -PRICE * 2n]

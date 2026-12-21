@@ -30,6 +30,7 @@ export default function Market() {
     const listings = tickets
       .filter((t) => t.listing)
       .map((t) => ({ ...t, ev: byId[t.eventId] }))
+      .filter((t) => !t.ev.cancelled)
       .sort((a, b) => a.ev.startTime - b.ev.startTime || a.id - b.id);
     return { listings, held };
   }, [contracts, account, refreshKey]);

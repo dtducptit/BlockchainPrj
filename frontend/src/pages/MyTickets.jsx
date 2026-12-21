@@ -39,7 +39,9 @@ export default function MyTickets() {
   if (!account) return <NeedWallet what="xem vé bạn đang sở hữu" />;
 
   const mine = data?.mine || [];
-  const active = mine.filter((t) => !t.used).length;
+  const active = mine.filter((t) => !t.used && !t.ev.cancelled).length;
+  const refundable = mine.filter((t) => t.ev.cancelled);
+  const refundTotal = refundable.reduce((s, t) => s + t.ev.price, 0n);
 
   return (
     <>
@@ -71,6 +73,26 @@ export default function MyTickets() {
         </div>
       </section>
 
+      {refundable.length > 0 && (
+        <section className="panel refund-panel">
+          <div>
+            <h2>Có {refundable.length} vé thuộc sự kiện đã bị hủy</h2>
+            <p className="muted">
+              Tiền bán vé được hợp đồng giữ ký quỹ nên luôn đủ để hoàn. Bạn nhận lại đúng giá gốc mỗi vé; vé sẽ bị đốt
+              sau khi hoàn.
+            </p>
+          </div>
+          <button
+            className="btn"
+            onClick={() =>
+              runTx(`Hoàn tiền ${refundable.length} vé`, (c) => c.ticket.claimRefund(refundable.map((t) => t.id)))
+            }
+          >
+            Nhận {fmtEth(refundTotal)} ETH
+          </button>
+        </section>
+      )}
+
       {loading && !data && <Loading />}
       {error && <ErrorBox error={error} />}
       {data && mine.length === 0 && <Empty>Ví này chưa có vé nào. Hãy mua ở trang “Sự kiện” hoặc “Chợ bán lại”.</Empty>}
@@ -101,6 +123,40 @@ function OwnedTicket({ t, onShowQR }) {
     priceWei = null;
   }
   const overCap = priceWei != null && priceWei > cap;
+
+  const refund = () => runTx(`Hoàn tiền vé #${t.id}`, (c) => c.ticket.claimRefund([t.id]));
+
+  if (ev.cancelled) {
+    return (
+      <Ticket
+        kicker={`Vé #${t.id} · ${fmtDate(ev.startTime)}`}
+        title={ev.name}
+        badges={[["bad", "Sự kiện đã hủy"]]}
+        muted
+        facts={[
+          ["Giá gốc", `${fmtEth(ev.price)} ETH`],
+          ["Số tiền được hoàn", `${fmtEth(ev.price)} ETH`],
+        ]}
+        stub={
+          <>
+            <div className="stub-id">
+              <span>Mã vé</span>
+              <b>#{t.id}</b>
+            </div>
+            <button className="btn btn-invert" onClick={refund}>
+              Nhận hoàn tiền
+            </button>
+          </>
+        }
+      >
+        <div className="buy-row">
+          <span className="muted">
+            Ban tổ chức đã hủy sự kiện. Vé không còn dùng để vào cổng hay bán lại; bạn nhận lại giá gốc từ ký quỹ.
+          </span>
+        </div>
+      </Ticket>
+    );
+  }
 
   const badges = [];
   if (t.used) badges.push(["muted", "Đã sử dụng"]);

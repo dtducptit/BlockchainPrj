@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { isAddress, parseEther } from "ethers";
 import { useWeb3 } from "../lib/web3";
-import { fmtDate, fmtEth, loadEvents, pct, sameAddr, useLoader } from "../lib/data";
+import { fmtDate, fmtEth, loadEvents, nowSec, pct, sameAddr, useLoader } from "../lib/data";
 import { ErrorBox, Loading, NeedWallet, NoDeployment } from "../components/Status";
 
 const toLocalInput = (d) => {
@@ -35,7 +35,10 @@ export default function Organizer() {
       t.pendingWithdrawals(account),
       contracts.market.pendingWithdrawals(account),
     ]);
-    return { isOrganizer, isAdmin, orgRole, events: events.filter((e) => sameAddr(e.organizer, account)), primary, royalty };
+    const own = events.filter((e) => sameAddr(e.organizer, account));
+    const escrows = await Promise.all(own.map((e) => t.eventEscrow(e.id)));
+    own.forEach((e, i) => (e.escrow = escrows[i]));
+    return { isOrganizer, isAdmin, orgRole, events: own, primary, royalty };
   }, [contracts, account, refreshKey]);
 
   if (!deployment) return <NoDeployment />;
@@ -45,6 +48,7 @@ export default function Organizer() {
   if (!data) return null;
 
   const sold = data.events.reduce((s, e) => s + e.sold, 0);
+  const escrowed = data.events.filter((e) => !e.cancelled).reduce((s, e) => s + e.escrow, 0n);
 
   return (
     <>
@@ -53,18 +57,22 @@ export default function Organizer() {
           <h1>Ban tổ chức</h1>
           <p className="lede">
             Tạo sự kiện và đặt luật chống phe vé cho từng sự kiện, cấp quyền soát vé, rút doanh thu bán vé và royalty
-            bán lại.
+            bán lại. Tiền bán vé được ký quỹ đến giờ diễn; nếu hủy sự kiện, người giữ vé tự nhận lại giá gốc.
           </p>
         </div>
         <div className="figures">
           <div>
             <b>{fmtEth(data.primary)}</b>
-            <span>ETH bán vé</span>
+            <span>ETH bán vé chờ rút</span>
             {data.primary > 0n && (
               <button className="btn btn-sm" onClick={() => runTx("Rút doanh thu bán vé", (c) => c.ticket.withdraw())}>
                 Rút
               </button>
             )}
+          </div>
+          <div>
+            <b>{fmtEth(escrowed)}</b>
+            <span>ETH đang ký quỹ</span>
           </div>
           <div>
             <b>{fmtEth(data.royalty)}</b>
@@ -103,7 +111,7 @@ export default function Organizer() {
                   <th>Sự kiện</th>
                   <th>Thời gian</th>
                   <th className="num">Đã bán</th>
-                  <th className="num">Doanh thu</th>
+                  <th className="num">Ký quỹ</th>
                   <th>Luật</th>
                   <th>Trạng thái</th>
                   <th>Nhân viên soát vé</th>
@@ -125,7 +133,10 @@ export default function Organizer() {
 function EventRow({ ev }) {
   const { runTx } = useWeb3();
   const [checker, setChecker] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const valid = isAddress(checker);
+  const started = nowSec() >= ev.startTime;
+  const unrefunded = ev.price > 0n ? Number(ev.escrow / ev.price) : 0;
   return (
     <tr>
       <td data-l="Sự kiện">
@@ -139,23 +150,68 @@ function EventRow({ ev }) {
       <td data-l="Đã bán" className="num">
         {ev.sold}/{ev.maxSupply}
       </td>
-      <td data-l="Doanh thu" className="num nowrap">
-        {fmtEth(ev.price * BigInt(ev.sold))} ETH
+      <td data-l="Ký quỹ" className="num nowrap">
+        {fmtEth(ev.escrow)} ETH
+        {!ev.cancelled && started && ev.escrow > 0n && (
+          <div>
+            <button
+              className="btn btn-sm"
+              onClick={() => runTx(`Nhận doanh thu sự kiện #${ev.id}`, (c) => c.ticket.releaseRevenue(ev.id))}
+            >
+              Nhận doanh thu
+            </button>
+          </div>
+        )}
+        {!ev.cancelled && !started && ev.escrow > 0n && <div className="small muted">mở sau giờ diễn</div>}
       </td>
       <td data-l="Luật" className="small">
         ≤{ev.maxPerWallet} vé/ví · trần {pct(ev.resaleCapBps)} · royalty {pct(ev.royaltyBps)}
       </td>
       <td data-l="Trạng thái">
-        <button
-          className={`btn btn-sm ${ev.active ? "btn-ghost" : ""}`}
-          onClick={() =>
-            runTx(ev.active ? "Tạm dừng bán" : "Mở bán lại", (c) => c.ticket.setEventActive(ev.id, !ev.active))
-          }
-        >
-          {ev.active ? "Đang bán · Dừng" : "Đã dừng · Mở"}
-        </button>
+        {ev.cancelled ? (
+          <>
+            <span className="badge badge-bad">Đã hủy</span>
+            <div className="small muted">
+              {unrefunded > 0 ? `${unrefunded} vé chưa nhận hoàn tiền` : "Đã hoàn tiền hết"}
+            </div>
+          </>
+        ) : started ? (
+          <span className="badge badge-muted">Đã diễn ra</span>
+        ) : confirming ? (
+          <div className="row-actions">
+            <button
+              className="btn btn-sm btn-danger"
+              onClick={async () => {
+                await runTx(`Hủy sự kiện #${ev.id}`, (c) => c.ticket.cancelEvent(ev.id));
+                setConfirming(false);
+              }}
+            >
+              Xác nhận hủy ({ev.sold} vé sẽ được hoàn)
+            </button>
+            <button className="btn btn-sm btn-ghost" onClick={() => setConfirming(false)}>
+              Thôi
+            </button>
+          </div>
+        ) : (
+          <div className="row-actions">
+            <button
+              className={`btn btn-sm ${ev.active ? "btn-ghost" : ""}`}
+              onClick={() =>
+                runTx(ev.active ? "Tạm dừng bán" : "Mở bán lại", (c) => c.ticket.setEventActive(ev.id, !ev.active))
+              }
+            >
+              {ev.active ? "Đang bán · Dừng" : "Đã dừng · Mở"}
+            </button>
+            <button className="btn btn-sm btn-danger-ghost" onClick={() => setConfirming(true)}>
+              Hủy sự kiện
+            </button>
+          </div>
+        )}
       </td>
       <td data-l="Soát vé">
+        {ev.cancelled ? (
+          <span className="muted">—</span>
+        ) : (
         <div className="inline-form">
           <input
             id={`checker-${ev.id}`}
@@ -175,6 +231,7 @@ function EventRow({ ev }) {
             Cấp
           </button>
         </div>
+        )}
       </td>
     </tr>
   );

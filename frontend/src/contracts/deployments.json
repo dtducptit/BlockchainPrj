@@ -1,7 +1,7 @@
 {
   "31337": {
     "network": "localhost",
-    "deployedAt": "2026-12-17T04:44:40.373Z",
+    "deployedAt": "2026-12-21T07:26:44.957Z",
     "EventTicket": {
       "address": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
       "abi": [
@@ -206,12 +206,32 @@
         },
         {
           "inputs": [],
+          "name": "EventAlreadyStarted",
+          "type": "error"
+        },
+        {
+          "inputs": [],
+          "name": "EventIsCancelled",
+          "type": "error"
+        },
+        {
+          "inputs": [],
           "name": "EventNotActive",
           "type": "error"
         },
         {
           "inputs": [],
+          "name": "EventNotCancelled",
+          "type": "error"
+        },
+        {
+          "inputs": [],
           "name": "EventNotFound",
+          "type": "error"
+        },
+        {
+          "inputs": [],
+          "name": "EventNotStarted",
           "type": "error"
         },
         {
@@ -246,6 +266,11 @@
         },
         {
           "inputs": [],
+          "name": "NotTicketOwner",
+          "type": "error"
+        },
+        {
+          "inputs": [],
           "name": "NothingToWithdraw",
           "type": "error"
         },
@@ -257,6 +282,11 @@
         {
           "inputs": [],
           "name": "ReentrancyGuardReentrantCall",
+          "type": "error"
+        },
+        {
+          "inputs": [],
+          "name": "RefundFailed",
           "type": "error"
         },
         {
@@ -397,6 +427,31 @@
             {
               "indexed": true,
               "internalType": "address",
+              "name": "by",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "escrowed",
+              "type": "uint256"
+            }
+          ],
+          "name": "EventCancelled",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "uint256",
+              "name": "eventId",
+              "type": "uint256"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
               "name": "organizer",
               "type": "address"
             },
@@ -452,6 +507,31 @@
             }
           ],
           "name": "MarketplaceUpdated",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "uint256",
+              "name": "eventId",
+              "type": "uint256"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "organizer",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "amount",
+              "type": "uint256"
+            }
+          ],
+          "name": "RevenueReleased",
           "type": "event"
         },
         {
@@ -564,6 +644,37 @@
             }
           ],
           "name": "TicketPurchased",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "uint256",
+              "name": "tokenId",
+              "type": "uint256"
+            },
+            {
+              "indexed": true,
+              "internalType": "uint256",
+              "name": "eventId",
+              "type": "uint256"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "holder",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "amount",
+              "type": "uint256"
+            }
+          ],
+          "name": "TicketRefunded",
           "type": "event"
         },
         {
@@ -804,6 +915,19 @@
           "inputs": [
             {
               "internalType": "uint256",
+              "name": "eventId",
+              "type": "uint256"
+            }
+          ],
+          "name": "cancelEvent",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
               "name": "tokenId",
               "type": "uint256"
             },
@@ -845,6 +969,19 @@
             }
           ],
           "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256[]",
+              "name": "tokenIds",
+              "type": "uint256[]"
+            }
+          ],
+          "name": "claimRefund",
+          "outputs": [],
+          "stateMutability": "nonpayable",
           "type": "function"
         },
         {
@@ -916,6 +1053,25 @@
         {
           "inputs": [],
           "name": "eventCount",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "name": "eventEscrow",
           "outputs": [
             {
               "internalType": "uint256",
@@ -1034,6 +1190,11 @@
                 {
                   "internalType": "bool",
                   "name": "active",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "cancelled",
                   "type": "bool"
                 }
               ],
@@ -1278,6 +1439,19 @@
             }
           ],
           "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "eventId",
+              "type": "uint256"
+            }
+          ],
+          "name": "releaseRevenue",
+          "outputs": [],
+          "stateMutability": "nonpayable",
           "type": "function"
         },
         {

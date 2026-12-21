@@ -19,6 +19,12 @@ import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/Messa
  *  C6 - Quyền sở hữu xác minh được on-chain (chống vé giả)
  *  C7 - Soát vé bằng QR động có chữ ký của chủ vé, hết hạn sau QR_VALIDITY giây
  *  C8 - Vé đã soát (used) không thể dùng lại hay chuyển nhượng
+ *
+ * Hủy sự kiện & hoàn tiền:
+ *  - Doanh thu bán vé sơ cấp được giữ ký quỹ (escrow) theo từng sự kiện, ban tổ chức chỉ
+ *    nhận được sau khi sự kiện bắt đầu. Nhờ vậy khi hủy, hợp đồng luôn đủ tiền để hoàn.
+ *  - Ban tổ chức (hoặc quản trị viên) hủy sự kiện trước giờ diễn; mọi giao dịch của sự kiện dừng lại.
+ *  - Chủ vé hiện tại tự rút tiền hoàn bằng giá gốc; vé bị đốt (burn) để không hoàn hai lần.
  */
 contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
     // ------------------------------------------------------------------
@@ -64,6 +70,7 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
         uint16 resaleCapBps;
         uint16 royaltyBps;
         bool active;
+        bool cancelled;
     }
 
     struct Ticket {
@@ -86,6 +93,8 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
     mapping(uint256 => mapping(address => bool)) public isChecker;
     /// @dev Pull-payment: số tiền mỗi địa chỉ được rút
     mapping(address => uint256) public pendingWithdrawals;
+    /// @dev eventId => doanh thu bán vé đang ký quỹ (chưa giao cho ban tổ chức)
+    mapping(uint256 => uint256) public eventEscrow;
 
     // ------------------------------------------------------------------
     // Events
@@ -97,6 +106,9 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
     event TicketUsed(uint256 indexed tokenId, uint256 indexed eventId, address indexed holder, address checker);
     event MarketplaceUpdated(address indexed marketplace);
     event Withdrawn(address indexed account, uint256 amount);
+    event EventCancelled(uint256 indexed eventId, address indexed by, uint256 escrowed);
+    event TicketRefunded(uint256 indexed tokenId, uint256 indexed eventId, address indexed holder, uint256 amount);
+    event RevenueReleased(uint256 indexed eventId, address indexed organizer, uint256 amount);
 
     // ------------------------------------------------------------------
     // Errors
@@ -119,6 +131,12 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
     error NothingToWithdraw();
     error WithdrawFailed();
     error ZeroAddress();
+    error EventIsCancelled();
+    error EventNotCancelled();
+    error EventAlreadyStarted();
+    error EventNotStarted();
+    error NotTicketOwner();
+    error RefundFailed();
 
     // ------------------------------------------------------------------
     // Modifiers
@@ -174,13 +192,15 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
             maxPerWallet: p.maxPerWallet,
             resaleCapBps: p.resaleCapBps,
             royaltyBps: p.royaltyBps,
-            active: true
+            active: true,
+            cancelled: false
         });
 
         emit EventCreated(eventId, msg.sender, p.name, p.price, p.maxSupply);
     }
 
     function setEventActive(uint256 eventId, bool active) external onlyEventOrganizer(eventId) {
+        if (_events[eventId].cancelled) revert EventIsCancelled();
         _events[eventId].active = active;
         emit EventStatusChanged(eventId, active);
     }
@@ -191,6 +211,66 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
         emit CheckerUpdated(eventId, checker, allowed);
     }
 
+    /**
+     * @notice Hủy sự kiện trước giờ diễn. Ban tổ chức của sự kiện hoặc quản trị viên nền tảng được gọi.
+     *         Sau khi hủy: không bán, không chuyển nhượng, không soát vé; chủ vé gọi claimRefund.
+     */
+    function cancelEvent(uint256 eventId) external {
+        EventInfo storage e = _events[eventId];
+        if (e.organizer == address(0)) revert EventNotFound();
+        if (msg.sender != e.organizer && !hasRole(DEFAULT_ADMIN_ROLE, msg.sender)) revert NotEventOrganizer();
+        if (e.cancelled) revert EventIsCancelled();
+        if (block.timestamp >= e.startTime) revert EventAlreadyStarted();
+
+        e.cancelled = true;
+        e.active = false;
+        emit EventStatusChanged(eventId, false);
+        emit EventCancelled(eventId, msg.sender, eventEscrow[eventId]);
+    }
+
+    /// @notice Giải ngân doanh thu ký quỹ cho ban tổ chức khi sự kiện đã bắt đầu (và không bị hủy)
+    function releaseRevenue(uint256 eventId) external onlyEventOrganizer(eventId) {
+        EventInfo storage e = _events[eventId];
+        if (e.cancelled) revert EventIsCancelled();
+        if (block.timestamp < e.startTime) revert EventNotStarted();
+        uint256 amount = eventEscrow[eventId];
+        if (amount == 0) revert NothingToWithdraw();
+
+        eventEscrow[eventId] = 0;
+        pendingWithdrawals[e.organizer] += amount;
+        emit RevenueReleased(eventId, e.organizer, amount);
+    }
+
+    // ==================================================================
+    // Hoàn tiền khi sự kiện bị hủy
+    // ==================================================================
+
+    /**
+     * @notice Chủ vé hiện tại nhận lại giá gốc cho các vé của sự kiện đã hủy (gộp nhiều vé một giao dịch).
+     *         Vé bị đốt trước khi chuyển tiền (checks-effects-interactions) nên không thể hoàn hai lần.
+     */
+    function claimRefund(uint256[] calldata tokenIds) external nonReentrant {
+        if (tokenIds.length == 0) revert InvalidQuantity();
+        uint256 total;
+        for (uint256 i = 0; i < tokenIds.length; i++) {
+            uint256 tokenId = tokenIds[i];
+            if (_ownerOf(tokenId) != msg.sender) revert NotTicketOwner();
+            uint256 eventId = tickets[tokenId].eventId;
+            EventInfo storage e = _events[eventId];
+            if (!e.cancelled) revert EventNotCancelled();
+
+            uint256 amount = e.price;
+            eventEscrow[eventId] -= amount; // luôn đủ: escrow = price * sold, số vé còn tồn tại <= sold
+            total += amount;
+            _burn(tokenId);
+            emit TicketRefunded(tokenId, eventId, msg.sender, amount);
+        }
+        if (total > 0) {
+            (bool ok, ) = payable(msg.sender).call{value: total}("");
+            if (!ok) revert RefundFailed();
+        }
+    }
+
     // ==================================================================
     // Mua vé sơ cấp
     // ==================================================================
@@ -198,6 +278,7 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
     function buyTicket(uint256 eventId, uint256 quantity) external payable nonReentrant {
         EventInfo storage e = _events[eventId];
         if (e.organizer == address(0)) revert EventNotFound();
+        if (e.cancelled) revert EventIsCancelled();
         if (!e.active) revert EventNotActive();
         if (block.timestamp >= e.startTime) revert SalesClosed();
         if (quantity == 0) revert InvalidQuantity();
@@ -206,9 +287,9 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
         uint256 cost = uint256(e.price) * quantity;
         if (msg.value != cost) revert WrongPayment(cost, msg.value);
 
-        // Effects
+        // Effects: tiền vào ký quỹ của sự kiện, chưa giao ngay cho ban tổ chức
         e.sold += uint32(quantity);
-        pendingWithdrawals[e.organizer] += cost;
+        eventEscrow[eventId] += cost;
 
         uint256 firstTokenId = totalMinted + 1;
         totalMinted += quantity;
@@ -240,6 +321,7 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
         address holder = _requireOwned(tokenId);
         Ticket storage t = tickets[tokenId];
 
+        if (_events[t.eventId].cancelled) revert EventIsCancelled();
         if (!isChecker[t.eventId][msg.sender]) revert NotChecker();
         if (t.used) revert TicketAlreadyUsed();
         if (timestamp > block.timestamp + CLOCK_SKEW || block.timestamp > timestamp + QR_VALIDITY) revert QRExpired();
@@ -288,7 +370,7 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
     /// @notice Vé hiện có thể chuyển nhượng (qua marketplace) hay không
     function isTransferable(uint256 tokenId) external view returns (bool) {
         uint256 eventId = eventOf(tokenId);
-        return !tickets[tokenId].used && !_isLocked(eventId);
+        return !tickets[tokenId].used && !_events[eventId].cancelled && !_isLocked(eventId);
     }
 
     function tokenURI(uint256 tokenId) public view override returns (string memory) {
@@ -328,7 +410,7 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
 
     /**
      * @dev Điểm kiểm soát trung tâm: mọi mint / transfer đều đi qua đây (OpenZeppelin v5).
-     *      Thực thi C1, C2, C5, C8.
+     *      Thực thi C1, C2, C5, C8 và chặn chuyển nhượng vé của sự kiện đã hủy (burn khi hoàn tiền vẫn được phép).
      */
     function _update(address to, uint256 tokenId, address auth) internal override returns (address) {
         address from = _ownerOf(tokenId);
@@ -337,6 +419,7 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
 
         if (from != address(0) && to != address(0)) {
             if (msg.sender != marketplace) revert TransferOnlyViaMarketplace(); // C2
+            if (_events[eventId].cancelled) revert EventIsCancelled();
             if (t.used) revert TicketAlreadyUsed(); // C8
             if (_isLocked(eventId)) revert TransferLocked(); // C5
         }
