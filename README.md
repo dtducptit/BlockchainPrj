@@ -21,7 +21,7 @@ Phát hành và chuyển nhượng vé sự kiện dưới dạng NFT (ERC-721),
 
 ```
 contracts/
-  EventTicket.sol         ERC721 + ERC2981 + AccessControl: sự kiện, mua vé, soát vé
+  EventTicket.sol         ERC721 + ERC2981 + AccessControl: sự kiện, mua vé, soát vé, ký quỹ, hủy & hoàn tiền
   TicketMarketplace.sol   Chợ bán lại: niêm yết, hủy, mua, rút tiền
 test/
   fixtures.js             Dữ liệu dùng chung cho test
@@ -31,7 +31,7 @@ test/
   CancelRefund.test.js    Hủy sự kiện, ký quỹ và hoàn tiền
 scripts/
   deploy.js               Deploy 2 contract, ghi deployments/<network>.json (địa chỉ + ABI)
-  seed.js                 Tạo dữ liệu mẫu trên mạng local
+  seed.js                 Tạo dữ liệu mẫu trên mạng local (3 sự kiện, trong đó #3 đã bị hủy để demo hoàn tiền)
   demo-scenarios.js       Chạy tự động 44 kịch bản demo trên node local (npm run demo:local), tự khôi phục trạng thái
 frontend/
   src/lib/web3.jsx        Kết nối ví, chọn mạng, gửi giao dịch, thông báo
@@ -55,7 +55,10 @@ npm run coverage       # độ phủ code
 npm run node           # terminal 1: chạy blockchain local
 npm run deploy:local   # terminal 2: deploy
 npm run seed:local     #             tạo dữ liệu mẫu
+npm run demo:local     #             (tùy chọn) chạy 44 kịch bản kiểm thử, tự khôi phục trạng thái sau khi chạy
 ```
+
+Node local lưu dữ liệu trong bộ nhớ: mỗi lần tắt `npm run node` phải chạy lại `deploy:local` và `seed:local`.
 
 ### Chạy giao diện web (React + Vite + ethers.js)
 
@@ -75,9 +78,9 @@ npm run frontend                # http://localhost:5173
 
 | Trang | Vai trò | Chức năng |
 |---|---|---|
-| Sự kiện | Khách | Xem sự kiện cùng luật chống phe vé, mua vé (C1) |
-| Vé của tôi | Khách | Xem vé, tạo QR động có chữ ký (C7), bán lại với giá trần (C3), hủy niêm yết, rút tiền |
-| Chợ bán lại | Khách | Mua vé bán lại, hiển thị mức chênh so với giá gốc và royalty (C4) |
+| Sự kiện | Khách | Xem sự kiện cùng luật chống phe vé, mua vé (C1), thấy trạng thái tạm dừng / đã hủy |
+| Vé của tôi | Khách | Xem vé, tạo QR động có chữ ký (C7), bán lại với giá trần (C3), hủy niêm yết, rút tiền, nhận hoàn tiền vé của sự kiện đã hủy |
+| Chợ bán lại | Khách | Mua vé bán lại, hiển thị mức chênh so với giá gốc và royalty (C4); tin rao của sự kiện đã hủy bị ẩn |
 | Ban tổ chức | BTC / Admin | Tạo sự kiện, tạm dừng bán, hủy sự kiện, cấp quyền soát vé, nhận doanh thu ký quỹ sau giờ diễn, rút doanh thu và royalty, cấp ORGANIZER_ROLE |
 | Soát vé | Nhân viên | Quét QR bằng camera hoặc dán mã, kiểm tra 5 điều kiện off-chain, rồi gọi `checkIn` on-chain |
 
@@ -95,23 +98,24 @@ Deploy lên testnet: sao chép `.env.example` thành `.env`, điền khóa của
 
 ## Kết quả thực nghiệm (Solidity 0.8.24, optimizer 200 runs)
 
-- **Test:** 72/72 pass
-- **Coverage:** 98.9% statements, 87% branches, 100% functions, 99.1% lines (đo trước khi thêm hủy/hoàn tiền; chạy lại `npm run coverage` để cập nhật)
+- **Unit test:** 72/72 pass (`npm test`)
+- **Kịch bản demo end-to-end:** 44/44 đúng như mong đợi (`npm run demo:local`)
+- **Coverage:** 99.17% statements, 88.89% branches, 100% functions, 99.32% lines
 
-| Thao tác | Gas trung bình |
+| Thao tác | Gas (min → max, hoặc trung bình) |
 |---|---|
 | Deploy `EventTicket` | 3 291 746 |
 | Deploy `TicketMarketplace` | 691 066 |
-| `createEvent` | 159 805 |
-| `buyTicket` (1 vé → 5 vé) | ~157 000 → 320 957 |
-| `list` (niêm yết) | 87 239 |
-| `buy` (mua lại) | 151 506 |
-| `cancel` | 26 640 |
-| `checkIn` (soát vé) | 59 177 |
-| `withdraw` | ~32 300 |
-| `cancelEvent` (hủy sự kiện) | 35 051 |
-| `claimRefund` (1–2 vé) | 55 534 → 69 105 |
-| `releaseRevenue` | 51 007 |
+| `createEvent` | 150 198 → 167 418 |
+| `buyTicket` (1 vé → 5 vé) | 157 331 → 320 957 |
+| `list` (niêm yết) | 87 550 |
+| `buy` (mua lại) | 130 932 → 157 632 |
+| `cancel` (hủy niêm yết) | 26 640 |
+| `checkIn` (soát vé) | 61 479 |
+| `withdraw` (EventTicket / Marketplace) | 32 397 / 32 308 |
+| `cancelEvent` (hủy sự kiện) | 34 721 → 37 029 |
+| `claimRefund` (1 vé → 2 vé) | 55 534 → 69 105 |
+| `releaseRevenue` (giải ngân ký quỹ) | 51 007 |
 
 ## Quyết định thiết kế đáng chú ý
 
