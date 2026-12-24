@@ -1,7 +1,7 @@
 {
   "31337": {
     "network": "localhost",
-    "deployedAt": "2026-12-21T07:26:44.957Z",
+    "deployedAt": "2026-12-24T07:47:42.740Z",
     "EventTicket": {
       "address": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
       "abi": [
@@ -202,6 +202,11 @@
             }
           ],
           "name": "ERC721NonexistentToken",
+          "type": "error"
+        },
+        {
+          "inputs": [],
+          "name": "EventAlreadyRemoved",
           "type": "error"
         },
         {
@@ -475,6 +480,25 @@
             }
           ],
           "name": "EventCreated",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "uint256",
+              "name": "eventId",
+              "type": "uint256"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "by",
+              "type": "address"
+            }
+          ],
+          "name": "EventRemoved",
           "type": "event"
         },
         {
@@ -1196,6 +1220,11 @@
                   "internalType": "bool",
                   "name": "cancelled",
                   "type": "bool"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "removed",
+                  "type": "bool"
                 }
               ],
               "internalType": "struct EventTicket.EventInfo",
@@ -1450,6 +1479,19 @@
             }
           ],
           "name": "releaseRevenue",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "eventId",
+              "type": "uint256"
+            }
+          ],
+          "name": "removeEvent",
           "outputs": [],
           "stateMutability": "nonpayable",
           "type": "function"

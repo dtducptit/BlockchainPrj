@@ -43,6 +43,7 @@ function normalizeEvent(id, e) {
     royaltyBps: Number(e.royaltyBps),
     active: e.active,
     cancelled: e.cancelled,
+    removed: !!e.removed,
   };
 }
 

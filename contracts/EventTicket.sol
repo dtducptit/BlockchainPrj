@@ -25,6 +25,8 @@ import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/Messa
  *    nhận được sau khi sự kiện bắt đầu. Nhờ vậy khi hủy, hợp đồng luôn đủ tiền để hoàn.
  *  - Ban tổ chức (hoặc quản trị viên) hủy sự kiện trước giờ diễn; mọi giao dịch của sự kiện dừng lại.
  *  - Chủ vé hiện tại tự rút tiền hoàn bằng giá gốc; vé bị đốt (burn) để không hoàn hai lần.
+ *  - Ban tổ chức có thể xóa sự kiện đã hủy khỏi danh sách hiển thị (removeEvent). Đây chỉ là cờ đánh dấu:
+ *    dữ liệu vé và ký quỹ vẫn còn, nên quyền hoàn tiền của chủ vé không bị ảnh hưởng.
  */
 contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
     // ------------------------------------------------------------------
@@ -71,6 +73,7 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
         uint16 royaltyBps;
         bool active;
         bool cancelled;
+        bool removed; // đã xóa khỏi danh sách hiển thị (chỉ áp dụng cho sự kiện đã hủy)
     }
 
     struct Ticket {
@@ -107,6 +110,7 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
     event MarketplaceUpdated(address indexed marketplace);
     event Withdrawn(address indexed account, uint256 amount);
     event EventCancelled(uint256 indexed eventId, address indexed by, uint256 escrowed);
+    event EventRemoved(uint256 indexed eventId, address indexed by);
     event TicketRefunded(uint256 indexed tokenId, uint256 indexed eventId, address indexed holder, uint256 amount);
     event RevenueReleased(uint256 indexed eventId, address indexed organizer, uint256 amount);
 
@@ -133,6 +137,7 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
     error ZeroAddress();
     error EventIsCancelled();
     error EventNotCancelled();
+    error EventAlreadyRemoved();
     error EventAlreadyStarted();
     error EventNotStarted();
     error NotTicketOwner();
@@ -193,7 +198,8 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
             resaleCapBps: p.resaleCapBps,
             royaltyBps: p.royaltyBps,
             active: true,
-            cancelled: false
+            cancelled: false,
+            removed: false
         });
 
         emit EventCreated(eventId, msg.sender, p.name, p.price, p.maxSupply);
@@ -226,6 +232,19 @@ contract EventTicket is ERC721, ERC2981, AccessControl, ReentrancyGuard {
         e.active = false;
         emit EventStatusChanged(eventId, false);
         emit EventCancelled(eventId, msg.sender, eventEscrow[eventId]);
+    }
+
+    /**
+     * @notice Ban tổ chức xóa sự kiện đã hủy khỏi danh sách hiển thị. Không cần đợi hoàn tiền xong:
+     *         chủ vé vẫn gọi claimRefund bình thường vì vé và ký quỹ không bị đụng tới.
+     */
+    function removeEvent(uint256 eventId) external onlyEventOrganizer(eventId) {
+        EventInfo storage e = _events[eventId];
+        if (!e.cancelled) revert EventNotCancelled();
+        if (e.removed) revert EventAlreadyRemoved();
+
+        e.removed = true;
+        emit EventRemoved(eventId, msg.sender);
     }
 
     /// @notice Giải ngân doanh thu ký quỹ cho ban tổ chức khi sự kiện đã bắt đầu (và không bị hủy)
