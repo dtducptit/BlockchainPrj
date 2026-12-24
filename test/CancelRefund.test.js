@@ -109,6 +109,53 @@ describe("Hủy sự kiện & hoàn tiền (ký quỹ)", function () {
     });
   });
 
+  describe("Xóa sự kiện đã hủy", function () {
+    it("ban tổ chức xóa sự kiện đã hủy khỏi danh sách", async function () {
+      const { ticket, organizer, eventId } = await loadFixture(withTicketsFixture);
+      await ticket.connect(organizer).cancelEvent(eventId);
+      expect((await ticket.getEventInfo(eventId)).removed).to.equal(false);
+      await expect(ticket.connect(organizer).removeEvent(eventId))
+        .to.emit(ticket, "EventRemoved")
+        .withArgs(eventId, organizer.address);
+      expect((await ticket.getEventInfo(eventId)).removed).to.equal(true);
+    });
+
+    it("không xóa được sự kiện chưa hủy, sự kiện không tồn tại, và không xóa hai lần", async function () {
+      const { ticket, organizer, eventId } = await loadFixture(withTicketsFixture);
+      await expect(ticket.connect(organizer).removeEvent(99)).to.be.revertedWithCustomError(ticket, "EventNotFound");
+      await expect(ticket.connect(organizer).removeEvent(eventId)).to.be.revertedWithCustomError(
+        ticket,
+        "EventNotCancelled"
+      );
+      await ticket.connect(organizer).cancelEvent(eventId);
+      await ticket.connect(organizer).removeEvent(eventId);
+      await expect(ticket.connect(organizer).removeEvent(eventId)).to.be.revertedWithCustomError(
+        ticket,
+        "EventAlreadyRemoved"
+      );
+    });
+
+    it("chỉ ban tổ chức của sự kiện mới xóa được", async function () {
+      const { ticket, admin, organizer, attacker, eventId } = await loadFixture(withTicketsFixture);
+      await ticket.connect(organizer).cancelEvent(eventId);
+      for (const other of [attacker, admin]) {
+        await expect(ticket.connect(other).removeEvent(eventId)).to.be.revertedWithCustomError(
+          ticket,
+          "NotEventOrganizer"
+        );
+      }
+    });
+
+    it("xóa xong chủ vé vẫn nhận đủ tiền hoàn, ký quỹ không đổi khi xóa", async function () {
+      const { ticket, organizer, alice, eventId } = await loadFixture(withTicketsFixture);
+      await ticket.connect(organizer).cancelEvent(eventId);
+      await expect(ticket.connect(organizer).removeEvent(eventId)).to.changeEtherBalance(ticket, 0);
+      expect(await ticket.eventEscrow(eventId)).to.equal(PRICE * 2n);
+      await expect(ticket.connect(alice).claimRefund([1, 2])).to.changeEtherBalance(alice, PRICE * 2n);
+      expect(await ticket.eventEscrow(eventId)).to.equal(0);
+    });
+  });
+
   describe("Hoàn tiền", function () {
     it("chủ vé nhận lại giá gốc cho nhiều vé trong một giao dịch, vé bị đốt", async function () {
       const { ticket, organizer, alice, eventId } = await loadFixture(withTicketsFixture);

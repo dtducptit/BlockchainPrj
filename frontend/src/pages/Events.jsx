@@ -8,7 +8,7 @@ export default function Events() {
   const { contracts, account, refreshKey, deployment } = useWeb3();
   const { data, loading, error } = useLoader(async () => {
     if (!contracts) return null;
-    const events = await loadEvents(contracts.ticket);
+    const events = (await loadEvents(contracts.ticket)).filter((e) => !e.removed);
     const held = {};
     if (account) {
       const counts = await Promise.all(events.map((e) => contracts.ticket.heldCount(e.id, account)));

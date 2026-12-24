@@ -35,7 +35,7 @@ export default function Organizer() {
       t.pendingWithdrawals(account),
       contracts.market.pendingWithdrawals(account),
     ]);
-    const own = events.filter((e) => sameAddr(e.organizer, account));
+    const own = events.filter((e) => sameAddr(e.organizer, account) && !e.removed);
     const escrows = await Promise.all(own.map((e) => t.eventEscrow(e.id)));
     own.forEach((e, i) => (e.escrow = escrows[i]));
     return { isOrganizer, isAdmin, orgRole, events: own, primary, royalty };
@@ -174,6 +174,34 @@ function EventRow({ ev }) {
             <div className="small muted">
               {unrefunded > 0 ? `${unrefunded} vé chưa nhận hoàn tiền` : "Đã hoàn tiền hết"}
             </div>
+            {confirming ? (
+              <>
+                <div className="row-actions">
+                  <button
+                    className="btn btn-sm btn-danger"
+                    onClick={async () => {
+                      await runTx(`Xóa sự kiện #${ev.id}`, (c) => c.ticket.removeEvent(ev.id));
+                      setConfirming(false);
+                    }}
+                  >
+                    Xác nhận xóa
+                  </button>
+                  <button className="btn btn-sm btn-ghost" onClick={() => setConfirming(false)}>
+                    Thôi
+                  </button>
+                </div>
+                <div className="small muted">
+                  Sự kiện sẽ biến mất khỏi danh sách và không khôi phục được.
+                  {unrefunded > 0 && " Người giữ vé vẫn nhận hoàn tiền ở trang “Vé của tôi”."}
+                </div>
+              </>
+            ) : (
+              <div className="row-actions">
+                <button className="btn btn-sm btn-danger-ghost" onClick={() => setConfirming(true)}>
+                  Xóa sự kiện
+                </button>
+              </div>
+            )}
           </>
         ) : started ? (
           <span className="badge badge-muted">Đã diễn ra</span>

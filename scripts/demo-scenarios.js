@@ -198,6 +198,11 @@ async function main() {
   await expectRevert("Huy", "Soat ve su kien da huy", "EventIsCancelled", async () =>
     ticket.connect(checker).checkIn(b1, ts, await signQR(carol, b1, ts))
   );
+  // Xoa truoc khi hoan tien: cac kich ban hoan tien ben duoi chung minh quyen hoan tien khong bi mat.
+  await expectRevert("Xoa", "Xoa su kien chua huy (A)", "EventNotCancelled", () => ticket.connect(organizer).removeEvent(A));
+  await expectRevert("Xoa", "Nguoi ngoai xoa su kien da huy", "NotEventOrganizer", () => ticket.connect(eve).removeEvent(B));
+  await expectOk("Xoa", "BTC xoa su kien B da huy (3 ve chua hoan)", () => ticket.connect(organizer).removeEvent(B));
+  await expectRevert("Xoa", "Xoa lan hai", "EventAlreadyRemoved", () => ticket.connect(organizer).removeEvent(B));
   await expectRevert("Hoan tien", "Dave doi hoan ve cua Carol", "NotTicketOwner", () => ticket.connect(dave).claimRefund([b1]));
   await expectRevert("Hoan tien", "Hoan ve cua su kien chua huy (A)", "EventNotCancelled", () =>
     ticket.connect(carol).claimRefund([t2])

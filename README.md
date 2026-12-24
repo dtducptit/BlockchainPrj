@@ -15,7 +15,7 @@ Phát hành và chuyển nhượng vé sự kiện dưới dạng NFT (ERC-721),
 | C7 | QR động có chữ ký chủ vé, hết hạn sau 120s | `EventTicket.checkIn` |
 | C8 | Vé đã soát không dùng lại / không chuyển được | `EventTicket.checkIn`, `_update` |
 
-**Bảo vệ người mua khi sự kiện bị hủy:** tiền bán vé được ký quỹ theo từng sự kiện (`eventEscrow`) đến giờ diễn. Ban tổ chức hoặc quản trị viên có thể hủy sự kiện trước giờ diễn (`cancelEvent`). Từ lúc đó sự kiện không bán, không chuyển nhượng và không soát vé được nữa. Người đang giữ vé tự gọi `claimRefund` để nhận lại giá gốc, vé bị đốt. Nếu sự kiện diễn ra bình thường, ban tổ chức gọi `releaseRevenue` sau giờ diễn để nhận doanh thu.
+**Bảo vệ người mua khi sự kiện bị hủy:** tiền bán vé được ký quỹ theo từng sự kiện (`eventEscrow`) đến giờ diễn. Ban tổ chức hoặc quản trị viên có thể hủy sự kiện trước giờ diễn (`cancelEvent`). Từ lúc đó sự kiện không bán, không chuyển nhượng và không soát vé được nữa. Người đang giữ vé tự gọi `claimRefund` để nhận lại giá gốc, vé bị đốt. Ban tổ chức có thể xóa sự kiện đã hủy khỏi danh sách (`removeEvent`) để trang chính gọn lại, người giữ vé vẫn nhận hoàn tiền được sau khi xóa. Nếu sự kiện diễn ra bình thường, ban tổ chức gọi `releaseRevenue` sau giờ diễn để nhận doanh thu.
 
 ## Cấu trúc
 
@@ -28,11 +28,11 @@ test/
   EventTicket.test.js     Chức năng cơ bản
   Marketplace.test.js     Bán lại vé
   AntiScalping.test.js    Kịch bản tấn công C1–C8
-  CancelRefund.test.js    Hủy sự kiện, ký quỹ và hoàn tiền
+  CancelRefund.test.js    Hủy, xóa sự kiện, ký quỹ và hoàn tiền
 scripts/
   deploy.js               Deploy 2 contract, ghi deployments/<network>.json (địa chỉ + ABI)
   seed.js                 Tạo dữ liệu mẫu trên mạng local (3 sự kiện, trong đó #3 đã bị hủy để demo hoàn tiền)
-  demo-scenarios.js       Chạy tự động 44 kịch bản demo trên node local (npm run demo:local), tự khôi phục trạng thái
+  demo-scenarios.js       Chạy tự động 48 kịch bản demo trên node local (npm run demo:local), tự khôi phục trạng thái
 frontend/
   src/lib/web3.jsx        Kết nối ví, chọn mạng, gửi giao dịch, thông báo
   src/lib/errors.js       Dịch custom error của hợp đồng sang tiếng Việt
@@ -55,7 +55,7 @@ npm run coverage       # độ phủ code
 npm run node           # terminal 1: chạy blockchain local
 npm run deploy:local   # terminal 2: deploy
 npm run seed:local     # tạo dữ liệu mẫu
-npm run demo:local     # (tùy chọn) chạy 44 kịch bản kiểm thử, tự khôi phục trạng thái sau khi chạy
+npm run demo:local     # (tùy chọn) chạy 48 kịch bản kiểm thử, tự khôi phục trạng thái sau khi chạy
 ```
 
 Node local lưu dữ liệu trong bộ nhớ: mỗi lần tắt `npm run node` phải chạy lại `deploy:local` và `seed:local`.
@@ -81,7 +81,7 @@ npm run frontend                # http://localhost:5173
 | Sự kiện | Khách | Xem sự kiện cùng luật chống phe vé, mua vé (C1), thấy trạng thái tạm dừng / đã hủy |
 | Vé của tôi | Khách | Xem vé, tạo QR động có chữ ký (C7), bán lại với giá trần (C3), hủy niêm yết, rút tiền, nhận hoàn tiền vé của sự kiện đã hủy |
 | Chợ bán lại | Khách | Mua vé bán lại, hiển thị mức chênh so với giá gốc và royalty (C4); tin rao của sự kiện đã hủy bị ẩn |
-| Ban tổ chức | BTC / Admin | BTC: tạo sự kiện, tạm dừng bán, hủy sự kiện của mình, cấp quyền soát vé, nhận doanh thu ký quỹ sau giờ diễn, rút doanh thu và royalty. Admin: cấp ORGANIZER_ROLE |
+| Ban tổ chức | BTC / Admin | BTC: tạo sự kiện, tạm dừng bán, hủy sự kiện của mình, xóa sự kiện đã hủy khỏi danh sách, cấp quyền soát vé, nhận doanh thu ký quỹ sau giờ diễn, rút doanh thu và royalty. Admin: cấp ORGANIZER_ROLE |
 | Soát vé | Nhân viên | Quét QR bằng camera hoặc dán mã, kiểm tra 7 điều kiện off-chain (đúng hợp đồng và mạng, vé tồn tại, quyền soát vé, sự kiện chưa hủy, vé chưa dùng, chữ ký của chủ vé, mã còn hạn), rồi gọi `checkIn` on-chain |
 
 > Hợp đồng cho phép quản trị viên hủy sự kiện của ban tổ chức khác và cho phép thu hồi quyền soát vé (`setChecker(..., false)`), nhưng giao diện web chưa có nút cho hai thao tác này.
@@ -93,27 +93,29 @@ npm run frontend                # http://localhost:5173
 4. Ví Bob: ở “Vé của tôi”, bấm Hiện QR → Ký → Sao chép mã.
 5. Ví nhân viên soát vé: dán mã → Kiểm tra → Xác nhận cho vào. Dán lại cùng mã thì bị báo vé đã dùng (C8). Đợi quá 2 phút thì mã hết hạn (C7).
 6. Ví Alice hoặc Bob: sự kiện #3 (đã hủy trong seed) hiện ở “Vé của tôi” → Nhận hoàn tiền. Ví BTC có thể hủy thêm một sự kiện khác ở trang Ban tổ chức (Hủy sự kiện → Xác nhận).
+7. Ví BTC: ở trang Ban tổ chức, bấm Xóa sự kiện → Xác nhận xóa ở sự kiện #3. Sự kiện biến mất khỏi trang Sự kiện, nhưng ai chưa nhận hoàn tiền vẫn nhận được ở “Vé của tôi”.
 
 Deploy lên testnet: sao chép `.env.example` thành `.env`, điền khóa của **ví test** cùng RPC URL, rồi chạy `npm run deploy:sepolia` hoặc `npm run deploy:amoy`.
 
 ## Kết quả thực nghiệm (Solidity 0.8.24, optimizer 200 runs)
 
-- **Unit test:** 72/72 pass (`npm test`)
-- **Kịch bản demo end-to-end:** 44/44 đúng như mong đợi (`npm run demo:local`)
-- **Coverage:** 99.17% statements, 88.89% branches, 100% functions, 99.32% lines. Các nhánh chưa có test chủ yếu là nhánh phòng vệ: địa chỉ 0 (`ZeroAddress`), chuyển ETH thất bại (`WithdrawFailed`, `RefundFailed`), tin rao cũ (`StaleListing`) và gọi lại (reentrancy).
+- **Unit test:** 76/76 pass (`npm test`)
+- **Kịch bản demo end-to-end:** 48/48 đúng như mong đợi (`npm run demo:local`)
+- **Coverage:** 99.2% statements, 90% branches, 100% functions, 99.34% lines. Các nhánh chưa có test chủ yếu là nhánh phòng vệ: địa chỉ 0 (`ZeroAddress`), chuyển ETH thất bại (`WithdrawFailed`, `RefundFailed`), tin rao cũ (`StaleListing`) và gọi lại (reentrancy).
 
 | Thao tác | Gas | Điều kiện đo |
 |---|---|---|
-| Deploy `EventTicket` | 3 291 746 | |
-| Deploy `TicketMarketplace` | 691 066 | |
-| `createEvent` | 150 198 → 167 418 | cao nhất: sự kiện đầu tiên của hợp đồng |
+| Deploy `EventTicket` | 3 385 097 | |
+| Deploy `TicketMarketplace` | 691 054 | |
+| `createEvent` | 150 290 → 167 510 | cao nhất: sự kiện đầu tiên của hợp đồng |
 | `buyTicket` (1 vé → 4 vé) | 157 331 → 320 957 | 4 vé là giới hạn mỗi ví (C1) trong bộ test |
 | `list` (niêm yết) | 87 550 | |
-| `buy` (mua lại) | 130 932 → 157 632 | cao nhất: lần bán lại đầu tiên |
+| `buy` (mua lại) | 130 954 → 157 654 | cao nhất: lần bán lại đầu tiên |
 | `cancel` (hủy niêm yết) | 26 640 | |
-| `checkIn` (soát vé) | 61 479 | trung bình |
+| `checkIn` (soát vé) | 61 482 | trung bình |
 | `withdraw` (EventTicket / Marketplace) | 32 397 / 32 308 | |
 | `cancelEvent` (hủy sự kiện) | 34 721 → 37 029 | ban tổ chức hủy → quản trị viên hủy |
+| `removeEvent` (xóa sự kiện đã hủy) | 30 903 | |
 | `claimRefund` (1 vé → 2 vé) | 55 534 → 69 105 | thấp nhất: hoàn vé duy nhất đang giữ |
 | `releaseRevenue` (giải ngân ký quỹ) | 51 007 | |
 
@@ -132,6 +134,7 @@ Mỗi vé thêm trong cùng giao dịch tốn 48 842 gas. Với một ví mới,
 - **Pull payment** (`pendingWithdrawals` + `withdraw`) kết hợp `ReentrancyGuard` và mẫu Checks-Effects-Interactions để chống reentrancy.
 - **Ký quỹ doanh thu theo sự kiện:** ban tổ chức chỉ nhận tiền sau giờ diễn, nên khi hủy thì hợp đồng luôn đủ tiền hoàn (trước khi hoàn, `escrow = price × sold`, và mỗi vé chỉ được hoàn một lần). Ký quỹ tách riêng từng sự kiện, nên hủy sự kiện này không đụng đến tiền của sự kiện khác.
 - **Hoàn tiền dạng pull theo lô:** chủ vé tự gọi `claimRefund([...])` cho nhiều vé trong một giao dịch, hợp đồng không phải lặp qua mọi người mua (tránh giới hạn gas). Vé bị đốt trước khi chuyển tiền (CEI + `nonReentrant`), nên không hoàn được hai lần.
+- **Xóa sự kiện chỉ là đánh dấu:** `removeEvent` bật cờ `removed`, giao diện dựa vào đó để ẩn sự kiện. Dữ liệu vé và ký quỹ giữ nguyên, nên BTC không thể dùng việc xóa để né hoàn tiền. Chỉ xóa được sự kiện đã hủy, và lịch sử vẫn tra được trên blockchain.
 - **Hoàn theo giá gốc, trả cho chủ vé hiện tại:** người mua lại trên chợ nhận giá gốc. Phần chênh tối đa theo giá trần C3 đã thuộc về người bán, còn royalty C4 đã thuộc về BTC. Nhờ C3, khoản thiệt tối đa của người mua lại bị chặn ở mức (giá trần − giá gốc).
 - **Soát vé xác minh chữ ký on-chain:** nhân viên soát vé không thể tự đánh dấu vé của người khác nếu không có QR do chủ vé ký.
 - **QR tạo theo yêu cầu:** mỗi mã cần một lần ký trên MetaMask, thay vì tự làm mới mỗi 30 giây, vì mỗi lần ký đều bật cửa sổ xác nhận của ví.
