@@ -31,7 +31,7 @@ test/
   CancelRefund.test.js    Hủy, xóa sự kiện, ký quỹ và hoàn tiền
 scripts/
   deploy.js               Deploy 2 contract, ghi deployments/<network>.json (địa chỉ + ABI)
-  seed.js                 Tạo dữ liệu mẫu trên mạng local (3 sự kiện, trong đó #3 đã bị hủy để demo hoàn tiền)
+  seed.js                 Chuẩn bị tài khoản demo trên mạng local: cấp quyền ban tổ chức, in địa chỉ các ví (không tạo sẵn sự kiện)
   demo-scenarios.js       Chạy tự động 48 kịch bản demo trên node local (npm run demo:local), tự khôi phục trạng thái
 frontend/
   src/lib/web3.jsx        Kết nối ví, chọn mạng, gửi giao dịch, thông báo
@@ -54,7 +54,7 @@ npm run coverage       # độ phủ code
 # Mạng local (mở 2 terminal)
 npm run node           # terminal 1: chạy blockchain local
 npm run deploy:local   # terminal 2: deploy
-npm run seed:local     # tạo dữ liệu mẫu
+npm run seed:local     # cấp quyền ban tổ chức và in tài khoản demo (không tạo sự kiện)
 npm run demo:local     # (tùy chọn) chạy 48 kịch bản kiểm thử, tự khôi phục trạng thái sau khi chạy
 ```
 
@@ -86,14 +86,15 @@ npm run frontend                # http://localhost:5173
 
 > Hợp đồng cho phép quản trị viên hủy sự kiện của ban tổ chức khác và cho phép thu hồi quyền soát vé (`setChecker(..., false)`), nhưng giao diện web chưa có nút cho hai thao tác này.
 
-**Kịch bản demo đề xuất** (sau `deploy:local` và `seed:local`):
-1. Ví Alice: mua thêm vé đến khi bị chặn ở mức 4 vé/ví (C1).
-2. Ví Alice: bán lại vé với giá cao hơn giá trần, giao diện cảnh báo và hợp đồng từ chối (C3).
-3. Ví Bob: mua vé #2 ở Chợ bán lại, sau đó ví BTC thấy royalty tăng (C4).
-4. Ví Bob: ở “Vé của tôi”, bấm Hiện QR → Ký → Sao chép mã.
-5. Ví nhân viên soát vé: dán mã → Kiểm tra → Xác nhận cho vào. Dán lại cùng mã thì bị báo vé đã dùng (C8). Đợi quá 2 phút thì mã hết hạn (C7).
-6. Ví Alice hoặc Bob: sự kiện #3 (đã hủy trong seed) hiện ở “Vé của tôi” → Nhận hoàn tiền. Ví BTC có thể hủy thêm một sự kiện khác ở trang Ban tổ chức (Hủy sự kiện → Xác nhận).
-7. Ví BTC: ở trang Ban tổ chức, bấm Xóa sự kiện → Xác nhận xóa ở sự kiện #3. Sự kiện biến mất khỏi trang Sự kiện, nhưng ai chưa nhận hoàn tiền vẫn nhận được ở “Vé của tôi”.
+**Kịch bản demo đề xuất** (sau `deploy:local` và `seed:local`, bắt đầu khi chưa có sự kiện nào):
+1. Ví BTC: ở trang Ban tổ chức, nhập tên → Tạo sự kiện (các luật đã điền sẵn: giá 0,05 ETH, 4 vé/ví, giá trần 110%, royalty 5%). Ở bảng “Sự kiện của bạn”, dán địa chỉ ví nhân viên soát vé → Cấp.
+2. Ví Alice: mua 4 vé. Nút mua biến mất, hiện “Bạn đã giữ đủ 4 vé” (C1).
+3. Ví Alice: ở “Vé của tôi”, bán lại vé #1 với giá 0,06 ETH, giao diện cảnh báo và hợp đồng từ chối. Bấm Giá trần (0,055 ETH) → Niêm yết thì được (C3).
+4. Ví Bob: mua vé #1 ở Chợ bán lại, sau đó ví BTC thấy royalty tăng (C4).
+5. Ví Bob: ở “Vé của tôi”, bấm Hiện QR → Ký và tạo mã QR → Sao chép mã.
+6. Ví nhân viên soát vé: dán mã → Kiểm tra mã → Xác nhận cho vào. Kiểm tra lại cùng mã thì bị báo vé đã dùng (C8). Đợi quá 2 phút thì mã hết hạn (C7).
+7. Ví BTC: Hủy sự kiện → Xác nhận hủy, rồi Xóa sự kiện → Xác nhận xóa. Sự kiện biến mất khỏi trang Sự kiện.
+8. Ví Alice: ở “Vé của tôi” vẫn nhận được hoàn tiền 3 vé còn lại (0,15 ETH), dù sự kiện đã bị xóa khỏi danh sách.
 
 Deploy lên testnet: sao chép `.env.example` thành `.env`, điền khóa của **ví test** cùng RPC URL, rồi chạy `npm run deploy:sepolia` hoặc `npm run deploy:amoy`.
 
